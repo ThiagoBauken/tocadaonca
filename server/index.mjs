@@ -562,8 +562,8 @@ const PORT = Number(process.env.PORT || 3001)
 
 initDatabase()
   .then(() => {
-    app.listen(PORT, () => {
-      console.log(`[toca-api] Servidor rodando em http://localhost:${PORT}`)
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`[toca-api] Servidor rodando em http://0.0.0.0:${PORT}`)
     })
   })
   .catch((err) => {
