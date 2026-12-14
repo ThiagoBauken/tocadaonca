@@ -26,7 +26,7 @@ export function CartDrawer() {
     .map((item) => `• ${item.quantity}x ${item.name}${item.meta ? ` (${item.meta})` : ''} — ${formatBRL(item.price * item.quantity)}`)
     .join('\n')
 
-  const handleCheckout = () => {
+  const handleCheckout = async () => {
     if (cart.length === 0) return
     const deliveryLabel =
       deliveryMode === 'retirar'
@@ -35,7 +35,7 @@ export function CartDrawer() {
           ? 'Entregar no meu Chalé / Hostel / Camping'
           : 'Envio / Encomenda (combinar frete)'
 
-    addReservation({
+    await addReservation({
       guestName: customerName.trim() || 'Pedido Loja / Cardápio',
       guestPhone: customerPhone.trim() || '(54) 99705-5661',
       guestEmail: 'pedido@tocadaonca.com.br',

@@ -60,7 +60,9 @@ function BookingModalForm({
   bookingPrefill: BookingPrefill | null
   closeBookingModal: () => void
 }) {
-  const { addReservation, reservations, navigate } = useToca()
+  const { addReservation, reservations, availabilityBlocks, apiConnected, navigate, notify } = useToca()
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   const initialCat = bookingPrefill?.category ?? 'Hostel'
   const initialUnitId = bookingPrefill?.unitId ?? defaultUnitForCategory(initialCat)
@@ -119,9 +121,31 @@ function BookingModalForm({
   const finalTotal = baseTotal + (addPicnicBasket ? 175 : 0)
   const depositAmount = Math.round(finalTotal * 0.5)
 
+  // Use public PostgreSQL occupancy blocks when API is active (so non-admin guests see REAL availability without leaking PII)
+  const occupancySource: Reservation[] = apiConnected
+    ? availabilityBlocks.map((b, i) => ({
+        id: `occ-${i}`,
+        createdAt: b.checkIn,
+        guestName: '',
+        guestPhone: '',
+        guestEmail: '',
+        category: 'Hostel',
+        unitId: b.unitId,
+        serviceName: '',
+        checkIn: b.checkIn,
+        checkOut: b.checkOut,
+        guests: b.guests,
+        totalAmount: 0,
+        paidAmount: 0,
+        status: 'Confirmada',
+        paymentStatus: 'Aguardando Sinal',
+        paymentMethod: 'Pix',
+      }))
+    : reservations
+
   const availability = activeUnit
     ? checkUnitRangeAvailability(
-        reservations,
+        occupancySource,
         activeUnit,
         checkIn,
         isPerNightStay ? checkOut : undefined,
@@ -157,9 +181,11 @@ function BookingModalForm({
     }
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!availability.available) return
+    if (!availability.available || submitting) return
+    setSubmitError(null)
+    setSubmitting(true)
 
     const extraLabel =
       activeUnit?.id === 'chale-toca' && safeGuests > 3
@@ -170,24 +196,32 @@ function BookingModalForm({
       addPicnicBasket ? ' + Cesta de Café 2 (10 itens + Tapete)' : ''
     }`
 
-    const created = addReservation({
-      guestName: guestName.trim() || 'Visitante da Serra',
-      guestPhone: guestPhone.trim() || '(54) 99999-0000',
-      guestEmail: guestEmail.trim() || 'contato@visitante.com',
-      category,
-      unitId: activeUnit?.id,
-      serviceName: fullService,
-      checkIn,
-      checkOut: isPerNightStay ? checkOut : undefined,
-      guests: safeGuests,
-      totalAmount: finalTotal,
-      paidAmount: payDepositNow ? depositAmount : 0,
-      status: payDepositNow ? 'Confirmada' : 'Pendente',
-      paymentStatus: payDepositNow ? 'Sinal 50% Pago' : 'Aguardando Sinal',
-      paymentMethod,
-      notes,
-    })
-    setConfirmed(created)
+    try {
+      const created = await addReservation({
+        guestName: guestName.trim() || 'Visitante da Serra',
+        guestPhone: guestPhone.trim() || '(54) 99999-0000',
+        guestEmail: guestEmail.trim() || 'contato@visitante.com',
+        category,
+        unitId: activeUnit?.id,
+        serviceName: fullService,
+        checkIn,
+        checkOut: isPerNightStay ? checkOut : undefined,
+        guests: safeGuests,
+        totalAmount: finalTotal,
+        paidAmount: payDepositNow ? depositAmount : 0,
+        status: payDepositNow ? 'Confirmada' : 'Pendente',
+        paymentStatus: payDepositNow ? 'Sinal 50% Pago' : 'Aguardando Sinal',
+        paymentMethod,
+        notes,
+      })
+      setConfirmed(created)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao registrar reserva.'
+      setSubmitError(msg)
+      notify(msg, 'error')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -530,6 +564,12 @@ function BookingModalForm({
               />
             </div>
 
+            {submitError && (
+              <div className="rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-900">
+                {submitError}
+              </div>
+            )}
+
             <div className="flex flex-col items-start justify-between gap-4 rounded-2xl bg-[#17231C] p-5 text-[#F6F2EA] sm:flex-row sm:items-center">
               <div>
                 <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[#DDA04B]">
@@ -545,10 +585,14 @@ function BookingModalForm({
               </div>
               <button
                 type="submit"
-                disabled={!availability.available}
+                disabled={!availability.available || submitting}
                 className="w-full rounded-xl bg-[#C47D2B] px-6 py-3 text-sm font-semibold text-white shadow transition hover:bg-[#DDA04B] hover:text-[#17231C] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
               >
-                {availability.available ? 'Confirmar Pré-Reserva' : 'Data Indisponível'}
+                {submitting
+                  ? 'Salvando...'
+                  : availability.available
+                    ? 'Confirmar Pré-Reserva'
+                    : 'Data Indisponível'}
               </button>
             </div>
           </form>

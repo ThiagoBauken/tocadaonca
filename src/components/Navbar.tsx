@@ -31,10 +31,11 @@ const PRIMARY_NAV: NavItem[] = [
 ]
 
 export function Navbar() {
-  const { activePage, navigate, cartCount, setCartOpen, openBookingModal, reservations } = useToca()
+  const { activePage, navigate, cartCount, setCartOpen, openBookingModal, reservations, apiConnected, adminUser } = useToca()
   const [mobileOpen, setMobileOpen] = useState(false)
 
-  const pendingCount = reservations.filter((r) => r.status === 'Pendente').length
+  const pendingCount =
+    !apiConnected || adminUser ? reservations.filter((r) => r.status === 'Pendente').length : 0
 
   const go = (page: PageId) => {
     navigate(page)

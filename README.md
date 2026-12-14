@@ -22,15 +22,34 @@ Site oficial e sistema integrado de reservas, gastronomia artesanal e gestão pa
 - **Eventos & Programação** + **Blog (Vídeos + Fotos + Vlogs)** + **Canal no YouTube**.
 - **Painel Gestão & Reservas**: Banco de Reservas com **Mapa de Ocupação (7 dias)**, **Financeiro** com fluxo de caixa e exportação CSV, gerenciador de Eventos e publicador do Blog.
 
-## Como rodar localmente
+## Como rodar localmente (com PostgreSQL)
+
+1. Copie `.env.example` para `.env` e configure `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` e `AUTH_SECRET`.
+2. Rode as migrations no PostgreSQL:
 
 ```bash
 npm install
-npm run dev
+npm run db:migrate
 ```
 
-Build de produção:
+3. Inicie API + Frontend em desenvolvimento:
 
 ```bash
-npm run build
+npm run dev:full
 ```
+
+## Deploy com Docker (Coolify / VPS)
+
+O projeto inclui um [Dockerfile](./Dockerfile) multi-stage pronto para produção (compila o Vite e sobe o servidor Express na porta `3001` servindo `/api/*` e o frontend estático, executando migrations automaticamente no boot):
+
+```bash
+docker build -t tocadaonca .
+docker run -p 3001:3001 --env-file .env tocadaonca
+```
+
+Variáveis obrigatórias no ambiente de produção:
+- `DATABASE_URL`
+- `PORT` (padrão `3001`)
+- `ADMIN_EMAIL`
+- `ADMIN_PASSWORD`
+- `AUTH_SECRET`

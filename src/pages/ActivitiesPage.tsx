@@ -79,7 +79,7 @@ export function ActivitiesPage() {
   const estimatedTotal =
     baseActivityPrice + lodgingPrices[lodgingOption] + (includeBasket ? 175 : 0)
 
-  const handleDirectExpeditionBook = (e: React.FormEvent) => {
+  const handleDirectExpeditionBook = async (e: React.FormEvent) => {
     e.preventDefault()
     const lodgingLabel =
       lodgingOption === 'none'
@@ -90,27 +90,31 @@ export function ActivitiesPage() {
             ? 'Camping'
             : 'Chalé'
 
-    const created = addReservation({
-      guestName: guestName.trim() || 'Aventureiro(a) Toca',
-      guestPhone: guestPhone.trim() || '(54) 99999-0000',
-      guestEmail: 'expedicao@visitante.com',
-      category: 'Atividade / Expedição',
-      serviceName: `${selectedActivity.name} (${lodgingLabel}${includeBasket ? ' + Cesta Café' : ''})`,
-      checkIn: tripDate,
-      guests: travelers,
-      totalAmount: estimatedTotal,
-      paidAmount: 0,
-      status: 'Pendente',
-      paymentStatus: 'Aguardando Sinal',
-      paymentMethod: 'Pix',
-      notes: `Reserva estilo expedição (${selectedActivity.categoryLabel}) • ${travelers} viajantes.`,
-    })
-    setGuestName('')
-    setGuestPhone('')
-    const waUrl = buildWhatsAppUrl(
-      `Olá Toca da Onça! Fiz a pré-reserva *${created.id}* da expedição *${selectedActivity.name}* para ${travelers} pessoa(s) em ${tripDate} (Hospedagem: ${lodgingLabel}, Total estimado: ${formatBRL(estimatedTotal)}).`
-    )
-    window.open(waUrl, '_blank', 'noopener,noreferrer')
+    try {
+      const created = await addReservation({
+        guestName: guestName.trim() || 'Aventureiro(a) Toca',
+        guestPhone: guestPhone.trim() || '(54) 99999-0000',
+        guestEmail: 'expedicao@visitante.com',
+        category: 'Atividade / Expedição',
+        serviceName: `${selectedActivity.name} (${lodgingLabel}${includeBasket ? ' + Cesta Café' : ''})`,
+        checkIn: tripDate,
+        guests: travelers,
+        totalAmount: estimatedTotal,
+        paidAmount: 0,
+        status: 'Pendente',
+        paymentStatus: 'Aguardando Sinal',
+        paymentMethod: 'Pix',
+        notes: `Reserva estilo expedição (${selectedActivity.categoryLabel}) • ${travelers} viajantes.`,
+      })
+      setGuestName('')
+      setGuestPhone('')
+      const waUrl = buildWhatsAppUrl(
+        `Olá Toca da Onça! Fiz a pré-reserva *${created.id}* da expedição *${selectedActivity.name}* para ${travelers} pessoa(s) em ${tripDate} (Hospedagem: ${lodgingLabel}, Total estimado: ${formatBRL(estimatedTotal)}).`
+      )
+      window.open(waUrl, '_blank', 'noopener,noreferrer')
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Erro ao reservar expedição.', 'error')
+    }
   }
 
   const toggleInterest = (tag: string) => {
@@ -119,27 +123,31 @@ export function ActivitiesPage() {
     )
   }
 
-  const handleCustomAdventureSubmit = (e: React.FormEvent) => {
+  const handleCustomAdventureSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    const created = addReservation({
-      guestName: customName.trim() || 'Consultoria Aventura',
-      guestPhone: customPhone.trim() || '(54) 99999-0000',
-      guestEmail: 'aventura@sobmedida.com',
-      category: 'Atividade / Expedição',
-      serviceName: `Roteiro Sob Medida: ${customInterests.join(', ')}`,
-      checkIn: customDates || '2027-01-10',
-      guests: Number(customGroup) || 2,
-      totalAmount: 950,
-      paidAmount: 0,
-      status: 'Pendente',
-      paymentStatus: 'Aguardando Sinal',
-      paymentMethod: 'Pix',
-      notes: customMessage || 'Solicitou consultoria completa "Contrate-nos para organizar sua aventura".',
-    })
-    notify(`Solicitação ${created.id} enviada para a equipe de expedições!`)
-    setCustomName('')
-    setCustomPhone('')
-    setCustomMessage('')
+    try {
+      const created = await addReservation({
+        guestName: customName.trim() || 'Consultoria Aventura',
+        guestPhone: customPhone.trim() || '(54) 99999-0000',
+        guestEmail: 'aventura@sobmedida.com',
+        category: 'Atividade / Expedição',
+        serviceName: `Roteiro Sob Medida: ${customInterests.join(', ')}`,
+        checkIn: customDates || '2027-01-10',
+        guests: Number(customGroup) || 2,
+        totalAmount: 950,
+        paidAmount: 0,
+        status: 'Pendente',
+        paymentStatus: 'Aguardando Sinal',
+        paymentMethod: 'Pix',
+        notes: customMessage || 'Solicitou consultoria completa "Contrate-nos para organizar sua aventura".',
+      })
+      notify(`Solicitação ${created.id} enviada para a equipe de expedições!`)
+      setCustomName('')
+      setCustomPhone('')
+      setCustomMessage('')
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Erro ao enviar solicitação.', 'error')
+    }
   }
 
   return (

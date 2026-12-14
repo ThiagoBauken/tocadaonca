@@ -60,10 +60,10 @@ export function MountainBakeryPage() {
 
   const bakeryShopItems = SHOP_PRODUCTS.filter((p) => p.brand === 'Mountain Bakery')
 
-  const handleCorpSubmit = (e: React.FormEvent) => {
+  const handleCorpSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     const estimated = guests * 145
-    addReservation({
+    await addReservation({
       guestName: `${contactName || 'Contato'} (${companyName || 'Empresa'})`,
       guestPhone: phone || '(54) 99999-0000',
       guestEmail: 'corporativo@empresa.com',

@@ -5,10 +5,14 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  Database,
   Download,
   LayoutDashboard,
+  Lock,
+  LogOut,
   MessageCircle,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   Wallet,
@@ -44,6 +48,11 @@ const GALLERY_PRESETS = [
 
 export function ManagementPage() {
   const {
+    apiConnected,
+    adminUser,
+    loginAdmin,
+    logoutAdmin,
+    refreshAdminData,
     reservations,
     updateReservationStatus,
     registerReservationPayment,
@@ -61,6 +70,11 @@ export function ManagementPage() {
     navigate,
     notify,
   } = useToca()
+
+  const [loginEmail, setLoginEmail] = useState('livia@tocadaonca.com.br')
+  const [loginPass, setLoginPass] = useState('')
+  const [loginError, setLoginError] = useState<string | null>(null)
+  const [loginBusy, setLoginBusy] = useState(false)
 
   const [tab, setTab] = useState<AdminTab>('reservas')
   const [resSearch, setResSearch] = useState('')
@@ -240,6 +254,89 @@ export function ManagementPage() {
     return 'bg-[#F9EEDB] text-[#A6651D]'
   }
 
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setLoginError(null)
+    setLoginBusy(true)
+    try {
+      await loginAdmin(loginEmail, loginPass)
+      setLoginPass('')
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : 'Falha no login.')
+    } finally {
+      setLoginBusy(false)
+    }
+  }
+
+  if (apiConnected && !adminUser) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-16 sm:py-24">
+        <form
+          onSubmit={handleLogin}
+          className="space-y-5 rounded-3xl border border-[#17231C]/15 bg-[#FBF9F5] p-7 shadow-xl sm:p-9"
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#17231C] text-[#DDA04B]">
+              <Lock className="h-5 w-5" />
+            </div>
+            <div>
+              <span className="font-mono text-[10px] uppercase tracking-widest text-[#3F5A45]">
+                PostgreSQL Conectado • Área Restrita
+              </span>
+              <h1 className="font-editorial text-2xl font-bold text-[#17231C]">
+                Gestão Toca da Onça
+              </h1>
+            </div>
+          </div>
+
+          <p className="text-xs leading-relaxed text-[#1C1917]/75">
+            Entre com o acesso administrativo para gerenciar o <strong>Banco de Reservas</strong>,{' '}
+            <strong>Mapa de Ocupação</strong>, <strong>Financeiro</strong>,{' '}
+            <strong>Programação de Eventos</strong> e <strong>Blog</strong>.
+          </p>
+
+          {loginError && (
+            <div className="rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-800">
+              {loginError}
+            </div>
+          )}
+
+          <div className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#17231C]">E-mail</label>
+              <input
+                type="email"
+                required
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                className="w-full rounded-xl border border-[#17231C]/15 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#C47D2B]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#17231C]">Senha</label>
+              <input
+                type="password"
+                required
+                placeholder="Digite a senha administrativa"
+                value={loginPass}
+                onChange={(e) => setLoginPass(e.target.value)}
+                className="w-full rounded-xl border border-[#17231C]/15 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#C47D2B]"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={loginBusy}
+            className="w-full rounded-xl bg-[#17231C] py-3 text-sm font-semibold text-[#F6F2EA] transition hover:bg-[#C47D2B] disabled:opacity-50"
+          >
+            {loginBusy ? 'Entrando...' : 'Acessar Painel de Gestão'}
+          </button>
+        </form>
+      </div>
+    )
+  }
+
   return (
     <div className="pb-20">
       {/* Header */}
@@ -247,10 +344,22 @@ export function ManagementPage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
             <div>
-              <span className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.2em] text-[#DDA04B]">
-                <LayoutDashboard className="h-3.5 w-3.5" />
-                Área Administrativa • Equipe Toca da Onça
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.2em] text-[#DDA04B]">
+                  <LayoutDashboard className="h-3.5 w-3.5" />
+                  Área Administrativa • {adminUser ? adminUser.name : 'Modo Demonstração'}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                    apiConnected
+                      ? 'bg-[#3F5A45] text-[#F6F2EA]'
+                      : 'bg-white/10 text-[#EDE6D8]/80'
+                  }`}
+                >
+                  <Database className="h-3 w-3" />
+                  {apiConnected ? 'PostgreSQL Ativo' : 'LocalStorage'}
+                </span>
+              </div>
               <h1 className="font-editorial mt-2 text-3xl font-bold sm:text-4xl">
                 Banco de Reservas, Financeiro, Eventos &amp; Blog
               </h1>
@@ -260,14 +369,37 @@ export function ManagementPage() {
                 fotos e vlogs ao Blog.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => openBookingModal()}
-              className="inline-flex items-center gap-2 self-start rounded-xl bg-[#C47D2B] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#DDA04B] hover:text-[#17231C] lg:self-auto"
-            >
-              <Plus className="h-4 w-4" />
-              Nova Reserva Manual
-            </button>
+            <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+              {apiConnected && (
+                <button
+                  type="button"
+                  onClick={() => refreshAdminData()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-[#F6F2EA] hover:bg-white/20"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Sincronizar
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => openBookingModal()}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#C47D2B] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#DDA04B] hover:text-[#17231C]"
+              >
+                <Plus className="h-4 w-4" />
+                Nova Reserva Manual
+              </button>
+              {adminUser && (
+                <button
+                  type="button"
+                  onClick={logoutAdmin}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-[#EDE6D8] hover:bg-red-600/80 hover:text-white"
+                  title="Encerrar sessão administrativa"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sair
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Admin Tabs */}
