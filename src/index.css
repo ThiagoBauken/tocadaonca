@@ -1,0 +1,109 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-pine-950: #0F1813;
+  --color-pine-900: #17231C;
+  --color-pine-800: #223429;
+  --color-pine-700: #2F4738;
+  --color-moss-600: #3F5A45;
+  --color-moss-500: #55765C;
+
+  --color-cream-50: #FBF9F5;
+  --color-cream-100: #F6F2EA;
+  --color-cream-200: #EDE6D8;
+  --color-cream-300: #DDD3C0;
+
+  --color-honey-600: #A6651D;
+  --color-honey-500: #C47D2B;
+  --color-honey-400: #DDA04B;
+  --color-honey-100: #F9EEDB;
+
+  --color-clay-600: #8D3F26;
+  --color-clay-500: #A85234;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: var(--font-display);
+    font-variation-settings: "SOFT" 50, "WONK" 0;
+  }
+}
+
+@keyframes kenBurnsSlow {
+  0% {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.12) translate3d(-1.5%, -1%, 0);
+  }
+}
+
+@keyframes slideProgress {
+  0% {
+    width: 0%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+.animate-ken-burns {
+  animation: kenBurnsSlow 9s ease-out forwards;
+}
+
+.animate-slide-progress {
+  animation: slideProgress 6.5s linear forwards;
+}
+
+/* Subtle topographic contour pattern for dark mountain sections */
+.topo-bg {
+  background-image:
+    radial-gradient(circle at 18% 22%, rgba(196, 125, 43, 0.14), transparent 42%),
+    radial-gradient(circle at 82% 78%, rgba(85, 118, 92, 0.16), transparent 45%),
+    repeating-radial-gradient(
+      ellipse at 50% 120%,
+      transparent 0,
+      transparent 28px,
+      rgba(246, 242, 234, 0.035) 28px,
+      rgba(246, 242, 234, 0.035) 29px
+    );
+}
+
+.topo-light {
+  background-image:
+    repeating-radial-gradient(
+      ellipse at 85% 15%,
+      transparent 0,
+      transparent 34px,
+      rgba(23, 35, 28, 0.04) 34px,
+      rgba(23, 35, 28, 0.04) 35px
+    );
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #EDE6D8;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #B9AE9A;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #8D816C;
+}
