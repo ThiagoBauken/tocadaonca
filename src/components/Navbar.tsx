@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { useToca } from '../context/TocaContext'
+import { ROUTE_SEO } from '../seo/routeMeta'
 import type { PageId } from '../types'
 
 interface NavItem {
@@ -92,9 +93,12 @@ export function Navbar() {
 
       {/* Main Nav */}
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <button
-          type="button"
-          onClick={() => go('inicio')}
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault()
+            go('inicio')
+          }}
           className="group flex items-center gap-2.5 text-left"
         >
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#17231C] text-[#DDA04B] shadow-sm transition group-hover:scale-105">
@@ -108,17 +112,20 @@ export function Navbar() {
               Abrigo de Montanha
             </span>
           </div>
-        </button>
+        </a>
 
-        {/* Desktop links */}
-        <nav className="hidden items-center gap-0.5 xl:flex">
+        {/* Desktop links (semantic <a> tags for full Googlebot crawlability!) */}
+        <nav aria-label="Navegação principal" className="hidden items-center gap-0.5 xl:flex">
           {PRIMARY_NAV.map((item) => {
             const active = activePage === item.id
             return (
-              <button
+              <a
                 key={item.id}
-                type="button"
-                onClick={() => go(item.id)}
+                href={ROUTE_SEO[item.id].path}
+                onClick={(e) => {
+                  e.preventDefault()
+                  go(item.id)
+                }}
                 className={`rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition ${
                   active
                     ? 'bg-[#17231C] text-[#F6F2EA]'
@@ -126,7 +133,7 @@ export function Navbar() {
                 }`}
               >
                 {item.short ?? item.label}
-              </button>
+              </a>
             )
           })}
         </nav>

@@ -12,6 +12,7 @@ import {
   type ServerAccommodation,
   tocaApi,
 } from '../lib/api'
+import { ROUTE_SEO, SITE_URL, resolvePageFromLocation } from '../seo/routeMeta'
 import type {
   AccommodationUnit,
   AccommodationUnitId,
@@ -148,23 +149,7 @@ function mergeAccommodations(serverList: ServerAccommodation[]): AccommodationUn
 }
 
 export function TocaProvider({ children }: { children: React.ReactNode }) {
-  const [activePage, setActivePage] = useState<PageId>(() => {
-    const hash = window.location.hash.replace('#', '') as PageId
-    const valid: PageId[] = [
-      'inicio',
-      'hospedagens',
-      'atividades',
-      'cardapio',
-      'bakery',
-      'mel',
-      'loja',
-      'eventos',
-      'blog',
-      'contato',
-      'gestao',
-    ]
-    return valid.includes(hash) ? hash : 'inicio'
-  })
+  const [activePage, setActivePage] = useState<PageId>(() => resolvePageFromLocation())
 
   const [apiConnected, setApiConnected] = useState(false)
   const [adminToken, setAdminToken] = useState<string | null>(() =>
@@ -282,18 +267,50 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
     }
   }, [accommodations, dateBlocks, reservations, financialEntries, events, blogPosts, apiConnected])
 
+  // Keep document SEO meta tags synchronized on client-side navigation
   useEffect(() => {
-    const onHashChange = () => {
-      const hash = window.location.hash.replace('#', '') as PageId
-      if (hash) setActivePage(hash)
+    const meta = ROUTE_SEO[activePage]
+    if (!meta) return
+    document.title = meta.title
+
+    const setMeta = (selector: string, attr: string, value: string) => {
+      const el = document.querySelector(selector)
+      if (el) el.setAttribute(attr, value)
     }
-    window.addEventListener('hashchange', onHashChange)
-    return () => window.removeEventListener('hashchange', onHashChange)
+
+    const canonicalUrl = `${SITE_URL}${meta.path === '/' ? '/' : meta.path}`
+    setMeta('meta[name="description"]', 'content', meta.description)
+    setMeta('meta[property="og:title"]', 'content', meta.title)
+    setMeta('meta[property="og:description"]', 'content', meta.description)
+    setMeta('meta[property="og:url"]', 'content', canonicalUrl)
+    setMeta('meta[property="og:image"]', 'content', meta.ogImage)
+    setMeta('meta[name="twitter:title"]', 'content', meta.title)
+    setMeta('meta[name="twitter:description"]', 'content', meta.description)
+    setMeta('meta[name="twitter:image"]', 'content', meta.ogImage)
+    setMeta('link[rel="canonical"]', 'href', canonicalUrl)
+    setMeta(
+      'meta[name="robots"]',
+      'content',
+      meta.noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'
+    )
+  }, [activePage])
+
+  useEffect(() => {
+    const syncFromUrl = () => setActivePage(resolvePageFromLocation())
+    window.addEventListener('popstate', syncFromUrl)
+    window.addEventListener('hashchange', syncFromUrl)
+    return () => {
+      window.removeEventListener('popstate', syncFromUrl)
+      window.removeEventListener('hashchange', syncFromUrl)
+    }
   }, [])
 
   const navigate = (page: PageId) => {
     setActivePage(page)
-    window.history.replaceState(null, '', `#${page}`)
+    const targetPath = ROUTE_SEO[page]?.path ?? '/'
+    if (window.location.pathname !== targetPath || window.location.hash) {
+      window.history.pushState(null, '', targetPath)
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 

@@ -25,7 +25,7 @@ export const TOCA_CONTACT = {
   whatsappPrimary: '5554997055661',
   whatsappDisplay: '(54) 99705-5661',
   whatsappSecondary: '(54) 99709-3968',
-  email: 'reservas@tocadaoncamountain.com.br',
+  email: 'contato@tocadaonca.com.br',
   instagramHandle: '@tocadaoncaecomountain',
   instagramUrl: 'https://www.instagram.com/reel/CXjo8EQjYBV/',
   youtubeUrl: 'https://www.youtube.com/results?search_query=Toca+da+On%C3%A7a+S%C3%A3o+Jos%C3%A9+dos+Ausentes',

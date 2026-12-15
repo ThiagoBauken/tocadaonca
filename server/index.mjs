@@ -1094,14 +1094,203 @@ app.delete('/api/admin/blog/:id', requireAdmin, async (req, res) => {
 })
 
 // ============================================================
-// SERVE BUILT FRONTEND IN PRODUCTION
+// SEO: SITEMAP.XML + SERVER-INJECTED META TAGS + STATIC CACHE
 // ============================================================
 
+const SITE_URL = (process.env.SITE_URL || 'https://tocadaonca.com.br').replace(/\/+$/, '')
+
+const SEO_ROUTES = [
+  {
+    path: '/',
+    priority: '1.0',
+    changefreq: 'weekly',
+    title: 'Toca da Onça — Abrigo de Montanha, Hostel, Camping & Cânions | São José dos Ausentes',
+    description:
+      'Abrigo de Montanha em São José dos Ausentes (RS) a 1.280m: Hostel, Chalé até 5 pessoas, Camping, Wild Camping, Day Use, Trilhas, Travessias nos Cânions, Mountain Bakery e Mel da Borda dos Cânions.',
+    ogImage: `${SITE_URL}/images/hero-canyon.jpg`,
+  },
+  {
+    path: '/hospedagens',
+    priority: '0.9',
+    changefreq: 'weekly',
+    title: 'Hospedagens & Abrigo de Montanha — Hostel, Chalé, Camping e Day Use | Toca da Onça',
+    description:
+      'Quarto Leão-Baio, Ninho da Gralha-Azul, Refúgio da Curucaca, Quarto Lobo-Guará, Chalé para até 5 pessoas, Camping Estruturado, Wild Camping e Day Use em São José dos Ausentes.',
+    ogImage: `${SITE_URL}/images/abrigo-montanha.jpg`,
+  },
+  {
+    path: '/atividades',
+    priority: '0.9',
+    changefreq: 'weekly',
+    title: 'Trilhas, Travessias nos Cânions, 4x4, Cavalgada, Rapel e Escalada | Toca da Onça',
+    description:
+      'Trilhas Cabeça do Índio, Realengo e Pontão, Travessias 3 Reinos, Rocinha e Ultra Trekking Ausentes, 4x4, Cavalgada, Rapel com fotos e Croquiteca de Escalada.',
+    ogImage: `${SITE_URL}/images/trekking.jpg`,
+  },
+  {
+    path: '/cardapio',
+    priority: '0.9',
+    changefreq: 'weekly',
+    title: 'Monte sua Cesta de Café no Cânion & Cardápio Pegue e Pague | Toca da Onça',
+    description:
+      'Monte sua Cesta de Café (8, 10 ou 15 itens) com vinhos, espumantes e empréstimo gratuito de tapete para piquenique no cânion + Cardápio Pegue e Pague.',
+    ogImage: `${SITE_URL}/images/cesta-piquenique.jpg`,
+  },
+  {
+    path: '/mountain-bakery',
+    priority: '0.9',
+    changefreq: 'weekly',
+    title: 'Mountain Bakery — Catálogo Artesanal, Mesas Gastronômicas & Eventos Corporativos',
+    description:
+      'Padaria artesanal de montanha em São José dos Ausentes: pães de fermentação natural (Tradicional, Multigrãos e Chia), focaccias, pizzas, bolos, Mesas Gastronômicas e Eventos Corporativos.',
+    ogImage: `${SITE_URL}/images/mountain-bakery.jpg`,
+  },
+  {
+    path: '/mel-da-borda-dos-canions',
+    priority: '0.9',
+    changefreq: 'monthly',
+    title: 'Mel da Borda dos Cânions — Mel de Melato de Bracatinga & Apicultura de Altitude',
+    description:
+      'Mel 100% puro e cru colhido a 1.280m nos Campos de Cima da Serra: Mel de Melato de Bracatinga, Florada Silvestre dos Cânions, mel em favo e kits presente.',
+    ogImage: `${SITE_URL}/images/mel-canions.jpg`,
+  },
+  {
+    path: '/loja',
+    priority: '0.8',
+    changefreq: 'weekly',
+    title: 'Loja da TOCA — Vestuário de Montanha, Mountain Bakery & Mel dos Cânions',
+    description:
+      'Camisetas, gorros, canecas esmaltadas de expedição, pães artesanais da Mountain Bakery e potes do Mel da Borda dos Cânions.',
+    ogImage: `${SITE_URL}/images/hospedagens.jpg`,
+  },
+  {
+    path: '/eventos',
+    priority: '0.8',
+    changefreq: 'daily',
+    title: 'Eventos & Programação nos Cânions — Expedições, Escalada e Luais | Toca da Onça',
+    description:
+      'Confira a programação oficial da Toca da Onça em São José dos Ausentes: expedições ao amanhecer, encontros de escalada, workshops de panificação e celebrações na montanha.',
+    ogImage: `${SITE_URL}/images/hero-canyon.jpg`,
+  },
+  {
+    path: '/blog',
+    priority: '0.8',
+    changefreq: 'weekly',
+    title: 'Blog & Canal no YouTube — Diário de Cânions, Fotos e Vlogs | Toca da Onça',
+    description:
+      'Guias climáticos de São José dos Ausentes, diários de travessias, vlogs em vídeo, receitas de montanha e histórias da apicultura de altitude.',
+    ogImage: `${SITE_URL}/images/trekking.jpg`,
+  },
+  {
+    path: '/contato',
+    priority: '0.8',
+    changefreq: 'monthly',
+    title: 'Sobre Nós, Localização, Transfers e Contato — São José dos Ausentes | Toca da Onça',
+    description:
+      'Como chegar à Toca da Onça (Estrada Fazenda Boa Vista, 1250 — São José dos Ausentes, RS), transfers 4x4 de aeroportos, mapa GPS e WhatsApp direto.',
+    ogImage: `${SITE_URL}/images/overland-4x4.jpg`,
+  },
+  {
+    path: '/gestao',
+    noindex: true,
+    title: 'Gestão & Banco de Reservas | Toca da Onça',
+    description: 'Painel administrativo restrito da Toca da Onça.',
+    ogImage: `${SITE_URL}/images/abrigo-montanha.jpg`,
+  },
+]
+
+function escapeHtmlAttr(str) {
+  return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+  next()
+})
+
+app.get('/sitemap.xml', (_req, res) => {
+  const today = new Date().toISOString().slice(0, 10)
+  const urls = SEO_ROUTES.filter((r) => !r.noindex)
+    .map(
+      (r) => `  <url>
+    <loc>${SITE_URL}${r.path}</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>${r.changefreq}</changefreq>
+    <priority>${r.priority}</priority>
+  </url>`
+    )
+    .join('\n')
+
+  res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls}
+</urlset>`)
+})
+
 if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir))
+  const baseIndexHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8')
+
+  app.use(
+    '/assets',
+    express.static(path.join(distDir, 'assets'), { maxAge: '1y', immutable: true })
+  )
+  app.use(
+    '/images',
+    express.static(path.join(distDir, 'images'), { maxAge: '7d' })
+  )
+  app.use(express.static(distDir, { maxAge: '1h', index: false }))
+
   app.get('/{*splat}', (req, res, next) => {
     if (req.path.startsWith('/api/')) return next()
-    res.sendFile(path.join(distDir, 'index.html'))
+    const cleanPath = req.path.replace(/\/+$/, '') || '/'
+    const meta = SEO_ROUTES.find((r) => r.path === cleanPath) || SEO_ROUTES[0]
+    const canonical = `${SITE_URL}${meta.path}`
+
+    const html = baseIndexHtml
+      .replace(/<title>.*?<\/title>/, `<title>${escapeHtmlAttr(meta.title)}</title>`)
+      .replace(
+        /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/s,
+        `<meta name="description" content="${escapeHtmlAttr(meta.description)}" />`
+      )
+      .replace(
+        /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/,
+        `<meta name="robots" content="${meta.noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'}" />`
+      )
+      .replace(
+        /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/,
+        `<link rel="canonical" href="${canonical}" />`
+      )
+      .replace(
+        /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/,
+        `<meta property="og:url" content="${canonical}" />`
+      )
+      .replace(
+        /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/,
+        `<meta property="og:title" content="${escapeHtmlAttr(meta.title)}" />`
+      )
+      .replace(
+        /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/s,
+        `<meta property="og:description" content="${escapeHtmlAttr(meta.description)}" />`
+      )
+      .replace(
+        /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/,
+        `<meta property="og:image" content="${escapeHtmlAttr(meta.ogImage)}" />`
+      )
+      .replace(
+        /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/,
+        `<meta name="twitter:title" content="${escapeHtmlAttr(meta.title)}" />`
+      )
+      .replace(
+        /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/s,
+        `<meta name="twitter:description" content="${escapeHtmlAttr(meta.description)}" />`
+      )
+      .replace(
+        /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/,
+        `<meta name="twitter:image" content="${escapeHtmlAttr(meta.ogImage)}" />`
+      )
+
+    res.type('text/html').send(html)
   })
 }
 

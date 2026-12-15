@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { useToca } from '../context/TocaContext'
 import { TOCA_CONTACT, buildWhatsAppUrl } from '../data/tocaData'
+import { ROUTE_SEO } from '../seo/routeMeta'
 import { InstagramIcon, YouTubeIcon } from './SocialIcons'
 
 const CURRENT_YEAR = new Date().getFullYear()
@@ -57,13 +58,16 @@ export function Footer() {
                 { label: 'Blog, Fotos & Canal no YouTube', page: 'blog' as const },
               ].map((link) => (
                 <li key={link.label}>
-                  <button
-                    type="button"
-                    onClick={() => navigate(link.page)}
+                  <a
+                    href={ROUTE_SEO[link.page].path}
+                    onClick={(e) => {
+                      e.preventDefault()
+                      navigate(link.page)
+                    }}
                     className="transition hover:text-[#DDA04B]"
                   >
                     {link.label}
-                  </button>
+                  </a>
                 </li>
               ))}
             </ul>

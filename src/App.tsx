@@ -1,21 +1,48 @@
 import { CheckCircle2, MessageCircle } from 'lucide-react'
+import { Suspense, lazy } from 'react'
 import { BookingModal } from './components/BookingModal'
 import { CartDrawer } from './components/CartDrawer'
 import { Footer } from './components/Footer'
 import { Navbar } from './components/Navbar'
 import { TocaProvider, useToca } from './context/TocaContext'
 import { buildWhatsAppUrl } from './data/tocaData'
-import { ActivitiesPage } from './pages/ActivitiesPage'
-import { BlogPage } from './pages/BlogPage'
-import { ContactPage } from './pages/ContactPage'
-import { EventsPage } from './pages/EventsPage'
 import { HomePage } from './pages/HomePage'
-import { HoneyPage } from './pages/HoneyPage'
-import { ManagementPage } from './pages/ManagementPage'
-import { MenuAndBasketPage } from './pages/MenuAndBasketPage'
-import { MountainBakeryPage } from './pages/MountainBakeryPage'
-import { ShopPage } from './pages/ShopPage'
-import { StaysPage } from './pages/StaysPage'
+
+const StaysPage = lazy(() => import('./pages/StaysPage').then((m) => ({ default: m.StaysPage })))
+const ActivitiesPage = lazy(() =>
+  import('./pages/ActivitiesPage').then((m) => ({ default: m.ActivitiesPage }))
+)
+const MenuAndBasketPage = lazy(() =>
+  import('./pages/MenuAndBasketPage').then((m) => ({ default: m.MenuAndBasketPage }))
+)
+const MountainBakeryPage = lazy(() =>
+  import('./pages/MountainBakeryPage').then((m) => ({ default: m.MountainBakeryPage }))
+)
+const HoneyPage = lazy(() => import('./pages/HoneyPage').then((m) => ({ default: m.HoneyPage })))
+const ShopPage = lazy(() => import('./pages/ShopPage').then((m) => ({ default: m.ShopPage })))
+const EventsPage = lazy(() =>
+  import('./pages/EventsPage').then((m) => ({ default: m.EventsPage }))
+)
+const BlogPage = lazy(() => import('./pages/BlogPage').then((m) => ({ default: m.BlogPage })))
+const ContactPage = lazy(() =>
+  import('./pages/ContactPage').then((m) => ({ default: m.ContactPage }))
+)
+const ManagementPage = lazy(() =>
+  import('./pages/ManagementPage').then((m) => ({ default: m.ManagementPage }))
+)
+
+function PageLoader() {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center bg-[#F6F2EA]">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#17231C]/15 border-t-[#C47D2B]" />
+        <span className="font-mono text-xs uppercase tracking-widest text-[#55765C]">
+          Carregando Toca da Onça...
+        </span>
+      </div>
+    </div>
+  )
+}
 
 function AppShell() {
   const { activePage, toasts } = useToca()
@@ -52,7 +79,9 @@ function AppShell() {
   return (
     <div className="flex min-h-screen flex-col bg-[#F6F2EA] text-[#1C1917]">
       <Navbar />
-      <main className="flex-1">{renderPage()}</main>
+      <main className="flex-1">
+        <Suspense fallback={<PageLoader />}>{renderPage()}</Suspense>
+      </main>
       <Footer />
 
       <CartDrawer />

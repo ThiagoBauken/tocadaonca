@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /gestao
+Disallow: /api/
+
+Sitemap: https://tocadaonca.com.br/sitemap.xml
