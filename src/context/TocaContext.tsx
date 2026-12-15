@@ -1,15 +1,24 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import {
+  ACCOMMODATION_UNITS,
   INITIAL_BLOG_POSTS,
   INITIAL_EVENTS,
   INITIAL_FINANCIAL_ENTRIES,
   INITIAL_RESERVATIONS,
 } from '../data/tocaData'
-import { type AdminUser, type PublicOccupancyBlock, tocaApi } from '../lib/api'
+import {
+  type AdminUser,
+  type PublicOccupancyBlock,
+  type ServerAccommodation,
+  tocaApi,
+} from '../lib/api'
 import type {
+  AccommodationUnit,
+  AccommodationUnitId,
   BlogPost,
   BookingPrefill,
   CartItem,
+  DateBlock,
   FinancialEntry,
   PageId,
   Reservation,
@@ -31,10 +40,29 @@ interface TocaContextValue {
   apiConnected: boolean
   adminUser: AdminUser | null
   adminToken: string | null
+  adminUsers: AdminUser[]
   loginAdmin: (email: string, password: string) => Promise<void>
   logoutAdmin: () => void
   refreshAdminData: () => Promise<void>
+  createAdminUser: (payload: { name: string; email: string; password: string }) => Promise<void>
+  deleteAdminUser: (id: number) => Promise<void>
+  changeAdminPassword: (currentPassword: string, newPassword: string) => Promise<void>
+
+  // Live Accommodations, Availability & Date Blocks
+  accommodations: AccommodationUnit[]
+  updateAccommodationConfig: (
+    id: AccommodationUnitId,
+    patch: {
+      maxGuests?: number
+      basePrice?: number
+      baseIncludedGuests?: number
+      extraGuestPrice?: number
+    }
+  ) => Promise<void>
   availabilityBlocks: PublicOccupancyBlock[]
+  dateBlocks: DateBlock[]
+  addDateBlock: (block: Omit<DateBlock, 'id'>) => Promise<void>
+  deleteDateBlock: (id: string) => Promise<void>
 
   // Cart
   cart: CartItem[]
@@ -53,10 +81,16 @@ interface TocaContextValue {
   openBookingModal: (prefill?: BookingPrefill) => void
   closeBookingModal: () => void
 
-  // Reservations & Finance (PostgreSQL live + fallback)
+  // Reservations & Comanda (Pegue e Pague)
   reservations: Reservation[]
   addReservation: (res: Omit<Reservation, 'id' | 'createdAt'>) => Promise<Reservation>
+  updateReservation: (id: string, patch: Partial<Reservation>) => Promise<Reservation>
   updateReservationStatus: (id: string, status: ReservationStatus) => Promise<void>
+  addReservationItem: (
+    reservationId: string,
+    payload: { description: string; quantity: number; unitPrice: number }
+  ) => Promise<void>
+  deleteReservationItem: (reservationId: string, itemId: string) => Promise<void>
   registerReservationPayment: (
     id: string,
     amount: number,
@@ -64,6 +98,7 @@ interface TocaContextValue {
   ) => Promise<void>
   deleteReservation: (id: string) => Promise<void>
 
+  // Financial
   financialEntries: FinancialEntry[]
   addFinancialEntry: (entry: Omit<FinancialEntry, 'id'>) => Promise<void>
   deleteFinancialEntry: (id: string) => Promise<void>
@@ -71,11 +106,13 @@ interface TocaContextValue {
   // Events CMS
   events: TocaEvent[]
   addEvent: (evt: Omit<TocaEvent, 'id'>) => Promise<void>
+  updateEvent: (id: string, evt: Omit<TocaEvent, 'id'>) => Promise<void>
   deleteEvent: (id: string) => Promise<void>
 
   // Blog CMS
   blogPosts: BlogPost[]
   addBlogPost: (post: Omit<BlogPost, 'id'>) => Promise<void>
+  updateBlogPost: (id: string, post: Omit<BlogPost, 'id'>) => Promise<void>
   deleteBlogPost: (id: string) => Promise<void>
 
   // Toast
@@ -93,6 +130,21 @@ function loadStorage<T>(key: string, fallback: T): T {
   } catch {
     return fallback
   }
+}
+
+function mergeAccommodations(serverList: ServerAccommodation[]): AccommodationUnit[] {
+  const byId = new Map(serverList.map((s) => [s.id, s]))
+  return ACCOMMODATION_UNITS.map((base) => {
+    const srv = byId.get(base.id)
+    if (!srv) return base
+    return {
+      ...base,
+      maxGuests: srv.maxGuests,
+      basePrice: srv.basePrice,
+      baseIncludedGuests: srv.baseIncludedGuests,
+      extraGuestPrice: srv.extraGuestPrice,
+    }
+  })
 }
 
 export function TocaProvider({ children }: { children: React.ReactNode }) {
@@ -119,7 +171,14 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
     localStorage.getItem('toca_admin_token_v1')
   )
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null)
+  const [adminUsers, setAdminUsers] = useState<AdminUser[]>([])
+  const [accommodations, setAccommodations] = useState<AccommodationUnit[]>(() =>
+    loadStorage('toca_accommodations_v1', ACCOMMODATION_UNITS)
+  )
   const [availabilityBlocks, setAvailabilityBlocks] = useState<PublicOccupancyBlock[]>([])
+  const [dateBlocks, setDateBlocks] = useState<DateBlock[]>(() =>
+    loadStorage('toca_date_blocks_v1', [])
+  )
 
   const [cart, setCart] = useState<CartItem[]>(() => loadStorage('toca_cart_v1', []))
   const [cartOpen, setCartOpen] = useState(false)
@@ -150,15 +209,18 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const loadAdminBundle = useCallback(async (token: string) => {
-    const [resList, finList] = await Promise.all([
+    const [resList, finList, blkList, usrList] = await Promise.all([
       tocaApi.getAdminReservations(token),
       tocaApi.getAdminFinancial(token),
+      tocaApi.getDateBlocks(token),
+      tocaApi.getAdminUsers(token),
     ])
     setReservations(resList)
     setFinancialEntries(finList)
+    setDateBlocks(blkList)
+    setAdminUsers(usrList)
   }, [])
 
-  // Hydrate from real PostgreSQL API on mount
   useEffect(() => {
     let cancelled = false
     async function bootstrap() {
@@ -167,15 +229,17 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return
         setApiConnected(true)
 
-        const [evts, posts, avail] = await Promise.all([
+        const [evts, posts, avail, accs] = await Promise.all([
           tocaApi.getEvents(),
           tocaApi.getBlog(),
           tocaApi.getAvailability(),
+          tocaApi.getAccommodations(),
         ])
         if (cancelled) return
         setEvents(evts)
         setBlogPosts(posts)
         setAvailabilityBlocks(avail)
+        setAccommodations(mergeAccommodations(accs))
 
         const storedToken = localStorage.getItem('toca_admin_token_v1')
         if (storedToken) {
@@ -209,27 +273,14 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!apiConnected) {
+      localStorage.setItem('toca_accommodations_v1', JSON.stringify(accommodations))
+      localStorage.setItem('toca_date_blocks_v1', JSON.stringify(dateBlocks))
       localStorage.setItem('toca_reservations_v2', JSON.stringify(reservations))
-    }
-  }, [reservations, apiConnected])
-
-  useEffect(() => {
-    if (!apiConnected) {
       localStorage.setItem('toca_financial_v1', JSON.stringify(financialEntries))
-    }
-  }, [financialEntries, apiConnected])
-
-  useEffect(() => {
-    if (!apiConnected) {
       localStorage.setItem('toca_events_v1', JSON.stringify(events))
-    }
-  }, [events, apiConnected])
-
-  useEffect(() => {
-    if (!apiConnected) {
       localStorage.setItem('toca_blog_v1', JSON.stringify(blogPosts))
     }
-  }, [blogPosts, apiConnected])
+  }, [accommodations, dateBlocks, reservations, financialEntries, events, blogPosts, apiConnected])
 
   useEffect(() => {
     const onHashChange = () => {
@@ -265,15 +316,98 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
   const refreshAdminData = async () => {
     if (apiConnected && adminToken) {
       await loadAdminBundle(adminToken)
-      const [evts, posts, avail] = await Promise.all([
+      const [evts, posts, avail, accs] = await Promise.all([
         tocaApi.getEvents(),
         tocaApi.getBlog(),
         tocaApi.getAvailability(),
+        tocaApi.getAccommodations(),
       ])
       setEvents(evts)
       setBlogPosts(posts)
       setAvailabilityBlocks(avail)
+      setAccommodations(mergeAccommodations(accs))
+      notify('Dados sincronizados com o PostgreSQL.', 'info')
     }
+  }
+
+  const createAdminUser = async (payload: { name: string; email: string; password: string }) => {
+    if (apiConnected && adminToken) {
+      const created = await tocaApi.createAdminUser(adminToken, payload)
+      setAdminUsers((prev) => [...prev, created])
+      notify(`Usuário "${created.name}" adicionado à equipe!`)
+    }
+  }
+
+  const deleteAdminUser = async (id: number) => {
+    if (apiConnected && adminToken) {
+      await tocaApi.deleteAdminUser(adminToken, id)
+      setAdminUsers((prev) => prev.filter((u) => u.id !== id))
+      notify('Usuário removido da equipe.', 'info')
+    }
+  }
+
+  const changeAdminPassword = async (currentPassword: string, newPassword: string) => {
+    if (apiConnected && adminToken) {
+      await tocaApi.changePassword(adminToken, currentPassword, newPassword)
+      notify('Senha atualizada com segurança no PostgreSQL!')
+    }
+  }
+
+  const updateAccommodationConfig = async (
+    id: AccommodationUnitId,
+    patch: {
+      maxGuests?: number
+      basePrice?: number
+      baseIncludedGuests?: number
+      extraGuestPrice?: number
+    }
+  ) => {
+    if (apiConnected && adminToken) {
+      const updated = await tocaApi.updateAccommodation(adminToken, id, patch)
+      setAccommodations((prev) =>
+        prev.map((a) =>
+          a.id === id
+            ? {
+                ...a,
+                maxGuests: updated.maxGuests,
+                basePrice: updated.basePrice,
+                baseIncludedGuests: updated.baseIncludedGuests,
+                extraGuestPrice: updated.extraGuestPrice,
+              }
+            : a
+        )
+      )
+      notify(`Tarifa/capacidade de "${updated.name}" salva no PostgreSQL!`)
+      return
+    }
+    setAccommodations((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)))
+    notify('Tarifa e capacidade atualizadas!')
+  }
+
+  const addDateBlock = async (block: Omit<DateBlock, 'id'>) => {
+    if (apiConnected && adminToken) {
+      const created = await tocaApi.createDateBlock(adminToken, block)
+      setDateBlocks((prev) => [...prev, created])
+      const avail = await tocaApi.getAvailability()
+      setAvailabilityBlocks(avail)
+      notify('Datas bloqueadas no calendário e no site!')
+      return
+    }
+    setDateBlocks((prev) => [...prev, { ...block, id: `BLK-${Date.now()}` }])
+    notify('Bloqueio de datas salvo!')
+  }
+
+  const deleteDateBlock = async (id: string) => {
+    if (apiConnected && adminToken) {
+      await tocaApi.deleteDateBlock(adminToken, id)
+      setDateBlocks((prev) => prev.filter((b) => b.id !== id))
+      const avail = await tocaApi.getAvailability()
+      setAvailabilityBlocks(avail)
+      notify('Bloqueio de datas removido.', 'info')
+      return
+    }
+    setDateBlocks((prev) => prev.filter((b) => b.id !== id))
+    notify('Bloqueio removido.', 'info')
   }
 
   const addToCart = (item: Omit<CartItem, 'quantity'>, qty = 1) => {
@@ -288,19 +422,12 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
   }
 
   const updateCartQty = (id: string, qty: number) => {
-    if (qty <= 0) {
-      setCart((prev) => prev.filter((i) => i.id !== id))
-    } else {
-      setCart((prev) => prev.map((i) => (i.id === id ? { ...i, quantity: qty } : i)))
-    }
+    if (qty <= 0) setCart((prev) => prev.filter((i) => i.id !== id))
+    else setCart((prev) => prev.map((i) => (i.id === id ? { ...i, quantity: qty } : i)))
   }
 
-  const removeFromCart = (id: string) => {
-    setCart((prev) => prev.filter((i) => i.id !== id))
-  }
-
+  const removeFromCart = (id: string) => setCart((prev) => prev.filter((i) => i.id !== id))
   const clearCart = () => setCart([])
-
   const cartCount = cart.reduce((acc, i) => acc + i.quantity, 0)
   const cartTotal = cart.reduce((acc, i) => acc + i.price * i.quantity, 0)
 
@@ -314,43 +441,48 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
     setBookingPrefill(null)
   }
 
-  const addReservation = async (res: Omit<Reservation, 'id' | 'createdAt'>): Promise<Reservation> => {
+  const addReservation = async (
+    res: Omit<Reservation, 'id' | 'createdAt'>
+  ): Promise<Reservation> => {
     if (apiConnected) {
       const created = await tocaApi.createReservation(res)
       const avail = await tocaApi.getAvailability()
       setAvailabilityBlocks(avail)
-      if (adminToken) {
-        await loadAdminBundle(adminToken)
-      }
+      if (adminToken) await loadAdminBundle(adminToken)
       notify(`Reserva ${created.id} salva no PostgreSQL!`)
       return created
     }
 
     const num = 2607 + reservations.length
     const today = new Date().toISOString().slice(0, 10)
-    const created: Reservation = {
-      ...res,
-      id: `RES-${num}`,
-      createdAt: today,
-    }
+    const created: Reservation = { ...res, id: `RES-${num}`, createdAt: today, items: [] }
     setReservations((prev) => [created, ...prev])
-    if (created.paidAmount > 0) {
-      setFinancialEntries((prev) => [
-        {
-          id: `FIN-${Date.now()}`,
-          date: today,
-          type: 'Entrada',
-          category: created.category,
-          description: `Pagamento ${created.id} — ${created.guestName} (${created.serviceName})`,
-          amount: created.paidAmount,
-          method: created.paymentMethod === 'No Local' ? 'Dinheiro' : created.paymentMethod,
-          reservationId: created.id,
-        },
-        ...prev,
-      ])
-    }
-    notify(`Reserva ${created.id} registrada no Banco de Reservas!`)
+    notify(`Reserva ${created.id} registrada!`)
     return created
+  }
+
+  const updateReservation = async (
+    id: string,
+    patch: Partial<Reservation>
+  ): Promise<Reservation> => {
+    if (apiConnected && adminToken) {
+      const updated = await tocaApi.updateReservation(adminToken, id, patch)
+      setReservations((prev) => prev.map((r) => (r.id === id ? updated : r)))
+      const avail = await tocaApi.getAvailability()
+      setAvailabilityBlocks(avail)
+      notify(`Reserva ${id} atualizada no PostgreSQL!`)
+      return updated
+    }
+    let updatedLocal: Reservation | null = null
+    setReservations((prev) =>
+      prev.map((r) => {
+        if (r.id !== id) return r
+        updatedLocal = { ...r, ...patch }
+        return updatedLocal
+      })
+    )
+    notify(`Reserva ${id} atualizada!`)
+    return updatedLocal!
   }
 
   const updateReservationStatus = async (id: string, status: ReservationStatus) => {
@@ -363,7 +495,50 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
       return
     }
     setReservations((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)))
-    notify(`Status da reserva ${id} atualizado para "${status}".`, 'info')
+    notify(`Status atualizado para "${status}".`, 'info')
+  }
+
+  const addReservationItem = async (
+    reservationId: string,
+    payload: { description: string; quantity: number; unitPrice: number }
+  ) => {
+    if (apiConnected && adminToken) {
+      const updated = await tocaApi.addReservationItem(adminToken, reservationId, payload)
+      setReservations((prev) => prev.map((r) => (r.id === reservationId ? updated : r)))
+      notify(`Consumo "${payload.description}" lançado na comanda ${reservationId}!`)
+      return
+    }
+    setReservations((prev) =>
+      prev.map((r) => {
+        if (r.id !== reservationId) return r
+        const item = { id: `ITM-${Date.now()}`, reservationId, ...payload }
+        const newTotal = r.totalAmount + payload.quantity * payload.unitPrice
+        return { ...r, totalAmount: newTotal, items: [...(r.items ?? []), item] }
+      })
+    )
+    notify(`Consumo lançado na comanda ${reservationId}!`)
+  }
+
+  const deleteReservationItem = async (reservationId: string, itemId: string) => {
+    if (apiConnected && adminToken) {
+      const updated = await tocaApi.deleteReservationItem(adminToken, reservationId, itemId)
+      setReservations((prev) => prev.map((r) => (r.id === reservationId ? updated : r)))
+      notify('Item removido da comanda.', 'info')
+      return
+    }
+    setReservations((prev) =>
+      prev.map((r) => {
+        if (r.id !== reservationId) return r
+        const target = (r.items ?? []).find((i) => i.id === itemId)
+        const delta = target ? target.quantity * target.unitPrice : 0
+        return {
+          ...r,
+          totalAmount: Math.max(0, r.totalAmount - delta),
+          items: (r.items ?? []).filter((i) => i.id !== itemId),
+        }
+      })
+    )
+    notify('Item removido da comanda.', 'info')
   }
 
   const registerReservationPayment = async (
@@ -384,7 +559,6 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
       notify(`Recebimento gravado no PostgreSQL e vinculado à reserva ${id}.`)
       return
     }
-
     const target = reservations.find((r) => r.id === id)
     if (!target) return
     const newPaid = Math.min(target.totalAmount, target.paidAmount + amount)
@@ -394,7 +568,6 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
         : newPaid > 0
           ? 'Sinal 50% Pago'
           : 'Aguardando Sinal'
-
     setReservations((prev) =>
       prev.map((r) =>
         r.id === id
@@ -444,7 +617,7 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
       return
     }
     setFinancialEntries((prev) => [{ ...entry, id: `FIN-${Date.now()}` }, ...prev])
-    notify(`Lançamento de ${entry.type.toLowerCase()} salvo no financeiro.`)
+    notify(`Lançamento salvo no financeiro.`)
   }
 
   const deleteFinancialEntry = async (id: string) => {
@@ -455,7 +628,7 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
       return
     }
     setFinancialEntries((prev) => prev.filter((f) => f.id !== id))
-    notify('Lançamento financeiro excluído.', 'info')
+    notify('Lançamento excluído.', 'info')
   }
 
   const addEvent = async (evt: Omit<TocaEvent, 'id'>) => {
@@ -466,18 +639,29 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
       return
     }
     setEvents((prev) => [{ ...evt, id: `evt-${Date.now()}` }, ...prev])
-    notify(`Evento "${evt.title}" publicado na Programação!`)
+    notify(`Evento "${evt.title}" publicado!`)
+  }
+
+  const updateEvent = async (id: string, evt: Omit<TocaEvent, 'id'>) => {
+    if (apiConnected && adminToken) {
+      const updated = await tocaApi.updateEvent(adminToken, id, evt)
+      setEvents((prev) => prev.map((e) => (e.id === id ? updated : e)))
+      notify(`Evento "${updated.title}" atualizado no PostgreSQL!`)
+      return
+    }
+    setEvents((prev) => prev.map((e) => (e.id === id ? { ...evt, id } : e)))
+    notify('Evento atualizado!')
   }
 
   const deleteEvent = async (id: string) => {
     if (apiConnected && adminToken) {
       await tocaApi.deleteEvent(adminToken, id)
       setEvents((prev) => prev.filter((e) => e.id !== id))
-      notify('Evento removido da programação.', 'info')
+      notify('Evento removido.', 'info')
       return
     }
     setEvents((prev) => prev.filter((e) => e.id !== id))
-    notify('Evento removido da programação.', 'info')
+    notify('Evento removido.', 'info')
   }
 
   const addBlogPost = async (post: Omit<BlogPost, 'id'>) => {
@@ -488,18 +672,29 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
       return
     }
     setBlogPosts((prev) => [{ ...post, id: `blog-${Date.now()}` }, ...prev])
-    notify(`Post "${post.title}" publicado no Blog!`)
+    notify(`Post "${post.title}" publicado!`)
+  }
+
+  const updateBlogPost = async (id: string, post: Omit<BlogPost, 'id'>) => {
+    if (apiConnected && adminToken) {
+      const updated = await tocaApi.updateBlogPost(adminToken, id, post)
+      setBlogPosts((prev) => prev.map((b) => (b.id === id ? updated : b)))
+      notify(`Post "${updated.title}" atualizado no PostgreSQL!`)
+      return
+    }
+    setBlogPosts((prev) => prev.map((b) => (b.id === id ? { ...post, id } : b)))
+    notify('Post atualizado!')
   }
 
   const deleteBlogPost = async (id: string) => {
     if (apiConnected && adminToken) {
       await tocaApi.deleteBlogPost(adminToken, id)
       setBlogPosts((prev) => prev.filter((b) => b.id !== id))
-      notify('Artigo removido do Blog.', 'info')
+      notify('Artigo removido.', 'info')
       return
     }
     setBlogPosts((prev) => prev.filter((b) => b.id !== id))
-    notify('Artigo removido do Blog.', 'info')
+    notify('Artigo removido.', 'info')
   }
 
   return (
@@ -510,10 +705,19 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
         apiConnected,
         adminUser,
         adminToken,
+        adminUsers,
         loginAdmin,
         logoutAdmin,
         refreshAdminData,
+        createAdminUser,
+        deleteAdminUser,
+        changeAdminPassword,
+        accommodations,
+        updateAccommodationConfig,
         availabilityBlocks,
+        dateBlocks,
+        addDateBlock,
+        deleteDateBlock,
         cart,
         cartOpen,
         setCartOpen,
@@ -529,7 +733,10 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
         closeBookingModal,
         reservations,
         addReservation,
+        updateReservation,
         updateReservationStatus,
+        addReservationItem,
+        deleteReservationItem,
         registerReservationPayment,
         deleteReservation,
         financialEntries,
@@ -537,9 +744,11 @@ export function TocaProvider({ children }: { children: React.ReactNode }) {
         deleteFinancialEntry,
         events,
         addEvent,
+        updateEvent,
         deleteEvent,
         blogPosts,
         addBlogPost,
+        updateBlogPost,
         deleteBlogPost,
         toasts,
         notify,

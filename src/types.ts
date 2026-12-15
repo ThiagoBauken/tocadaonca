@@ -185,6 +185,24 @@ export interface BlogPost {
 
 export type ReservationStatus = 'Pendente' | 'Confirmada' | 'Check-in' | 'Concluída' | 'Cancelada'
 export type PaymentStatus = 'Aguardando Sinal' | 'Sinal 50% Pago' | 'Quitado'
+export type PicnicMatStatus = 'Nenhum' | 'Reservado' | 'Emprestado' | 'Devolvido'
+
+export interface ReservationItem {
+  id: string
+  reservationId: string
+  description: string
+  quantity: number
+  unitPrice: number
+  createdAt?: string
+}
+
+export interface DateBlock {
+  id: string
+  unitId: AccommodationUnitId
+  startDate: string
+  endDate: string
+  reason: string
+}
 
 export interface Reservation {
   id: string
@@ -192,6 +210,7 @@ export interface Reservation {
   guestName: string
   guestPhone: string
   guestEmail: string
+  guestDocument?: string
   category:
     | 'Hostel'
     | 'Camping'
@@ -208,12 +227,16 @@ export interface Reservation {
   checkIn: string
   checkOut?: string
   guests: number
+  tentsCount?: number
+  vehicleInfo?: string
+  picnicMatStatus?: PicnicMatStatus
   totalAmount: number
   paidAmount: number
   status: ReservationStatus
   paymentStatus: PaymentStatus
   paymentMethod: 'Pix' | 'Cartão' | 'Transferência' | 'No Local'
   notes?: string
+  items?: ReservationItem[]
 }
 
 export interface FinancialEntry {

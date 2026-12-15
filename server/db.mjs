@@ -284,12 +284,16 @@ export async function initDatabase() {
         guest_name TEXT NOT NULL,
         guest_phone TEXT NOT NULL,
         guest_email TEXT NOT NULL DEFAULT '',
+        guest_document TEXT NOT NULL DEFAULT '',
         category TEXT NOT NULL,
         unit_id TEXT REFERENCES toca_accommodations(id) ON DELETE SET NULL,
         service_name TEXT NOT NULL,
         check_in DATE NOT NULL,
         check_out DATE,
         guests INT NOT NULL DEFAULT 1,
+        tents_count INT NOT NULL DEFAULT 0,
+        vehicle_info TEXT NOT NULL DEFAULT '',
+        picnic_mat_status TEXT NOT NULL DEFAULT 'Nenhum',
         total_amount NUMERIC(10,2) NOT NULL,
         paid_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'Pendente',
@@ -298,8 +302,37 @@ export async function initDatabase() {
         notes TEXT NOT NULL DEFAULT ''
       );
 
+      ALTER TABLE toca_reservations ADD COLUMN IF NOT EXISTS guest_document TEXT NOT NULL DEFAULT '';
+      ALTER TABLE toca_reservations ADD COLUMN IF NOT EXISTS tents_count INT NOT NULL DEFAULT 0;
+      ALTER TABLE toca_reservations ADD COLUMN IF NOT EXISTS vehicle_info TEXT NOT NULL DEFAULT '';
+      ALTER TABLE toca_reservations ADD COLUMN IF NOT EXISTS picnic_mat_status TEXT NOT NULL DEFAULT 'Nenhum';
+
       CREATE INDEX IF NOT EXISTS idx_toca_res_unit_dates
         ON toca_reservations (unit_id, check_in, check_out);
+
+      CREATE TABLE IF NOT EXISTS toca_reservation_items (
+        id TEXT PRIMARY KEY,
+        reservation_id TEXT NOT NULL REFERENCES toca_reservations(id) ON DELETE CASCADE,
+        description TEXT NOT NULL,
+        quantity INT NOT NULL DEFAULT 1,
+        unit_price NUMERIC(10,2) NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_toca_res_items_res_id
+        ON toca_reservation_items (reservation_id);
+
+      CREATE TABLE IF NOT EXISTS toca_date_blocks (
+        id TEXT PRIMARY KEY,
+        unit_id TEXT NOT NULL REFERENCES toca_accommodations(id) ON DELETE CASCADE,
+        start_date DATE NOT NULL,
+        end_date DATE NOT NULL,
+        reason TEXT NOT NULL DEFAULT 'Manutenção / Bloqueio interno',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_toca_blocks_unit_dates
+        ON toca_date_blocks (unit_id, start_date, end_date);
 
       CREATE TABLE IF NOT EXISTS toca_financial_entries (
         id TEXT PRIMARY KEY,
@@ -344,21 +377,13 @@ export async function initDatabase() {
       );
     `)
 
-    // Upsert real accommodations catalog
+    // Insert default accommodations ONLY if missing (preserves admin price/capacity edits!)
     for (const row of SEED_ACCOMMODATIONS) {
       await client.query(
         `INSERT INTO toca_accommodations
           (id, name, category, max_guests, exclusive_unit, pricing_mode, base_price, base_included_guests, extra_guest_price)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-         ON CONFLICT (id) DO UPDATE SET
-          name = EXCLUDED.name,
-          category = EXCLUDED.category,
-          max_guests = EXCLUDED.max_guests,
-          exclusive_unit = EXCLUDED.exclusive_unit,
-          pricing_mode = EXCLUDED.pricing_mode,
-          base_price = EXCLUDED.base_price,
-          base_included_guests = EXCLUDED.base_included_guests,
-          extra_guest_price = EXCLUDED.extra_guest_price`,
+         ON CONFLICT (id) DO NOTHING`,
         row
       )
     }

@@ -14,20 +14,19 @@ import {
 import { useState } from 'react'
 import { useToca } from '../context/TocaContext'
 import {
-  ACCOMMODATION_UNITS,
   calculateUnitNightlyPrice,
   formatBRL,
 } from '../data/tocaData'
 import type { StayCategory } from '../types'
 
 export function StaysPage() {
-  const { openBookingModal, navigate } = useToca()
+  const { openBookingModal, navigate, accommodations } = useToca()
   const [selectedFilter, setSelectedFilter] = useState<'all' | StayCategory>('all')
   const [chaleGuestsSim, setChaleGuestsSim] = useState(3)
 
-  const hostelRooms = ACCOMMODATION_UNITS.filter((u) => u.category === 'hostel')
-  const chaleUnit = ACCOMMODATION_UNITS.find((u) => u.id === 'chale-toca')!
-  const outdoorUnits = ACCOMMODATION_UNITS.filter((u) =>
+  const hostelRooms = accommodations.filter((u) => u.category === 'hostel')
+  const chaleUnit = accommodations.find((u) => u.id === 'chale-toca')!
+  const outdoorUnits = accommodations.filter((u) =>
     ['camping', 'wild-camping', 'day-use'].includes(u.category)
   )
 
@@ -291,7 +290,7 @@ export function StaysPage() {
                         </p>
                       </div>
                       <div className="flex gap-1.5">
-                        {[1, 2, 3, 4, 5].map((n) => (
+                        {Array.from({ length: chaleUnit.maxGuests }, (_, i) => i + 1).map((n) => (
                           <button
                             key={n}
                             type="button"
@@ -311,9 +310,9 @@ export function StaysPage() {
                     <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-t border-white/10 pt-3">
                       <span className="text-xs text-[#EDE6D8]/80">
                         Diária para <strong>{chaleGuestsSim} pessoa(s)</strong>
-                        {chaleGuestsSim > 3
-                          ? ` (R$ 500 base + ${chaleGuestsSim - 3}× R$ 100 extra)`
-                          : ' (dentro da tarifa base até 3 pessoas)'}
+                        {chaleGuestsSim > (chaleUnit.baseIncludedGuests ?? 3)
+                          ? ` (${formatBRL(chaleUnit.basePrice)} base + ${chaleGuestsSim - (chaleUnit.baseIncludedGuests ?? 3)}× ${formatBRL(chaleUnit.extraGuestPrice ?? 100)} extra)`
+                          : ` (dentro da tarifa base até ${chaleUnit.baseIncludedGuests ?? 3} pessoas)`}
                       </span>
                       <span className="font-editorial text-3xl font-bold text-[#DDA04B]">
                         {formatBRL(chaleNightly)}

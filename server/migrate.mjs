@@ -15,6 +15,8 @@ async function run() {
     SELECT
       (SELECT COUNT(*)::int FROM toca_accommodations) AS accommodations,
       (SELECT COUNT(*)::int FROM toca_reservations) AS reservations,
+      (SELECT COUNT(*)::int FROM toca_reservation_items) AS reservation_items,
+      (SELECT COUNT(*)::int FROM toca_date_blocks) AS date_blocks,
       (SELECT COUNT(*)::int FROM toca_financial_entries) AS financial,
       (SELECT COUNT(*)::int FROM toca_events) AS events,
       (SELECT COUNT(*)::int FROM toca_blog_posts) AS blog_posts,

@@ -11,7 +11,6 @@ import {
 import { useState } from 'react'
 import { useToca } from '../context/TocaContext'
 import {
-  ACCOMMODATION_UNITS,
   buildWhatsAppUrl,
   calculateUnitNightlyPrice,
   checkUnitRangeAvailability,
@@ -60,17 +59,28 @@ function BookingModalForm({
   bookingPrefill: BookingPrefill | null
   closeBookingModal: () => void
 }) {
-  const { addReservation, reservations, availabilityBlocks, apiConnected, navigate, notify } = useToca()
+  const {
+    addReservation,
+    reservations,
+    accommodations,
+    availabilityBlocks,
+    apiConnected,
+    navigate,
+    notify,
+  } = useToca()
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   const initialCat = bookingPrefill?.category ?? 'Hostel'
   const initialUnitId = bookingPrefill?.unitId ?? defaultUnitForCategory(initialCat)
-  const initialUnit = ACCOMMODATION_UNITS.find((u) => u.id === initialUnitId)
+  const initialUnit = accommodations.find((u) => u.id === initialUnitId)
 
   const [guestName, setGuestName] = useState('')
   const [guestPhone, setGuestPhone] = useState('')
   const [guestEmail, setGuestEmail] = useState('')
+  const [guestDocument, setGuestDocument] = useState('')
+  const [tentsCount, setTentsCount] = useState(1)
+  const [vehicleInfo, setVehicleInfo] = useState('')
   const [category, setCategory] = useState<Reservation['category']>(initialCat)
   const [selectedUnitId, setSelectedUnitId] = useState<AccommodationUnitId | ''>(
     initialUnitId ?? ''
@@ -89,8 +99,10 @@ function BookingModalForm({
   const [confirmed, setConfirmed] = useState<Reservation | null>(null)
 
   const activeUnit = selectedUnitId
-    ? ACCOMMODATION_UNITS.find((u) => u.id === selectedUnitId)
+    ? accommodations.find((u) => u.id === selectedUnitId)
     : undefined
+
+  const isCampingCategory = category === 'Camping' || category === 'Wild Camping'
 
   const isAccommodationCategory = ['Hostel', 'Camping', 'Chalé', 'Wild Camping', 'Day Use'].includes(
     category
@@ -157,7 +169,7 @@ function BookingModalForm({
     setCategory(cat)
     const defUnit = defaultUnitForCategory(cat)
     if (defUnit) {
-      const unitObj = ACCOMMODATION_UNITS.find((u) => u.id === defUnit)
+      const unitObj = accommodations.find((u) => u.id === defUnit)
       setSelectedUnitId(defUnit)
       if (unitObj) {
         setServiceName(unitObj.name)
@@ -172,7 +184,7 @@ function BookingModalForm({
 
   const handleUnitChange = (uid: AccommodationUnitId) => {
     setSelectedUnitId(uid)
-    const unitObj = ACCOMMODATION_UNITS.find((u) => u.id === uid)
+    const unitObj = accommodations.find((u) => u.id === uid)
     if (unitObj) {
       setCategory(unitObj.reservationCategory)
       setServiceName(unitObj.name)
@@ -201,12 +213,16 @@ function BookingModalForm({
         guestName: guestName.trim() || 'Visitante da Serra',
         guestPhone: guestPhone.trim() || '(54) 99999-0000',
         guestEmail: guestEmail.trim() || 'contato@visitante.com',
+        guestDocument: guestDocument.trim(),
         category,
         unitId: activeUnit?.id,
         serviceName: fullService,
         checkIn,
         checkOut: isPerNightStay ? checkOut : undefined,
         guests: safeGuests,
+        tentsCount: isCampingCategory ? tentsCount : 0,
+        vehicleInfo: vehicleInfo.trim(),
+        picnicMatStatus: addPicnicBasket ? 'Reservado' : 'Nenhum',
         totalAmount: finalTotal,
         paidAmount: payDepositNow ? depositAmount : 0,
         status: payDepositNow ? 'Confirmada' : 'Pendente',
@@ -340,7 +356,7 @@ function BookingModalForm({
                     onChange={(e) => handleUnitChange(e.target.value as AccommodationUnitId)}
                     className="w-full rounded-xl border border-[#17231C]/15 bg-white px-3.5 py-2.5 text-sm font-medium outline-none focus:border-[#C47D2B]"
                   >
-                    {ACCOMMODATION_UNITS.map((u) => (
+                    {accommodations.map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.name} — {u.bedsLabel}
                       </option>
@@ -469,7 +485,7 @@ function BookingModalForm({
               </div>
             )}
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[#17231C]">Seu nome</label>
                 <input
@@ -502,7 +518,50 @@ function BookingModalForm({
                   className="w-full rounded-xl border border-[#17231C]/15 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#C47D2B]"
                 />
               </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#17231C]">
+                  CPF / Documento (p/ check-in)
+                </label>
+                <input
+                  type="text"
+                  placeholder="000.000.000-00 (opcional)"
+                  value={guestDocument}
+                  onChange={(e) => setGuestDocument(e.target.value)}
+                  className="w-full rounded-xl border border-[#17231C]/15 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#C47D2B]"
+                />
+              </div>
             </div>
+
+            {/* Camping / Overland specific details */}
+            {isCampingCategory && (
+              <div className="grid gap-4 rounded-2xl border border-[#3F5A45]/25 bg-[#3F5A45]/8 p-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#17231C]">
+                    Nº de barracas
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={tentsCount}
+                    onChange={(e) => setTentsCount(Math.max(1, Number(e.target.value)))}
+                    className="w-full rounded-xl border border-[#17231C]/15 bg-white px-3 py-2 text-sm outline-none focus:border-[#C47D2B]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#17231C]">
+                    Veículo / Overland / Barraca de Teto / Placa
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex.: Hilux 4x4 barraca de teto / Carro passeio"
+                    value={vehicleInfo}
+                    onChange={(e) => setVehicleInfo(e.target.value)}
+                    className="w-full rounded-xl border border-[#17231C]/15 bg-white px-3 py-2 text-sm outline-none focus:border-[#C47D2B]"
+                  />
+                </div>
+              </div>
+            )}
 
             <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#C47D2B]/30 bg-[#F9EEDB]/60 p-3.5">
               <input
